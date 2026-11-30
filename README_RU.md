@@ -25,7 +25,7 @@
 ## 📥 Скачать
 
 Полный текст работы в формате PDF:  
-➡️ **[output.pdf](https://github.com/user-attachments/files/30065134/output.pdf)**
+➡️ **[output.pdf]([output.pdf](https://github.com/user-attachments/files/35633727/output.pdf))
 
 ---
 
