@@ -24,7 +24,8 @@ This is a ready‑to‑use **conceptual engine** for worldbuilding, tabletop and
 ## 📥 Download
 
 Full text (PDF format):  
-➡️ **[output_en.pdf](https://github.com/user-attachments/files/30155502/output_en.pdf)**
+➡️ [output_en.pdf](https://github.com/user-attachments/files/35633800/output_en.pdf)
+
 
 ---
 
