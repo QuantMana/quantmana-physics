@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Манатика v4 — интерактивная проверка модели</title>
+<style>
+  :root{
+    --ink:#1a1a2e; --dark:#16213e; --blue:#0f3460; --red:#e94560;
+    --purple:#533483; --teal:#2a9d8f; --bg:#f4f6f8; --card:#ffffff;
+    --line:#dee2e6; --muted:#6b7280; --ok:#1b7f4b; --bad:#b42318;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+       line-height:1.45}
+  header{background:var(--dark);color:#fff;padding:22px 28px}
+  header h1{margin:0 0 4px;font-size:22px;letter-spacing:.2px}
+  header p{margin:0;color:#c9d3e0;font-size:13px;max-width:900px}
+  header button{position:absolute;right:28px;top:24px;background:transparent;
+    color:#fff;border:1px solid #6b7a90;border-radius:6px;padding:6px 12px;
+    cursor:pointer;font-size:12px}
+  main{max-width:1120px;margin:22px auto;padding:0 18px 60px}
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:18px}
+  @media(max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+        padding:16px 18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .card h2{margin:0 0 12px;font-size:15px;color:var(--blue)}
+  label.ctl{display:block;margin:10px 0 4px;font-size:12px;color:var(--muted)}
+  label.ctl b{color:var(--ink);font-weight:600}
+  input[type=range]{width:100%}
+  select,button.run{width:100%;padding:8px;border-radius:6px;border:1px solid var(--line);
+    background:#fff;font-size:13px;color:var(--ink)}
+  button.run{margin-top:14px;background:var(--blue);color:#fff;border:0;
+    cursor:pointer;font-weight:600}
+  button.run:hover{background:#164a80}
+  button.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue);
+    border-radius:6px;padding:7px 10px;cursor:pointer;font-size:12px;margin-top:8px;width:100%}
+  .val{float:right;font-variant-numeric:tabular-nums;color:var(--blue);font-weight:600}
+  canvas{width:100%;height:auto;display:block;background:#fff;border-radius:6px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;
+     letter-spacing:.04em}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;font-family:Consolas,monospace}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;
+         font-weight:700}
+  .pass{background:#e6f4ec;color:var(--ok)}
+  .fail{background:#fde8e6;color:var(--bad)}
+  .warn{background:#fff4d6;color:#8a6100}
+  .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted);font-size:12px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  @media(max-width:880px){.two{grid-template-columns:1fr}}
+  .note{font-size:12px;color:var(--muted);margin-top:10px}
+  .energy{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:8px}
+  .energy div{background:#f8f9fb;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .energy span{display:block;font-size:11px;color:var(--muted)}
+  .energy b{font-size:17px;color:var(--blue)}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Манатика v4 — интерактивная проверка модели</h1>
+  <p id="subtitle">Крутите параметры, меняйте сценарий и смотрите, как ведут себя запасы маны.
+     Панель проверок считает дрейф массы, неотрицательность, ёмкость банки и сверяет результат с эталонным прогоном Python.</p>
+  <button id="langBtn">EN</button>
+</header>
+<main>
+<div class="grid">
+  <section class="card">
+    <h2 id="controlsTitle">Параметры</h2>
+    <label class="ctl" id="scenarioLabel">Сценарий</label>
+    <select id="scenario">
+      <option value="normal">A. Обычный маг</option>
+      <option value="depleted">B. Истощённый маг</option>
+      <option value="mono">C. Моноэлементный организм</option>
+      <option value="undead">D. Нежить</option>
+    </select>
+
+    <label class="ctl"><span id="lblKneutr">Скорость нейтрализации k_neutr</span>
+      <span class="val" id="vKneutr">0.02</span></label>
+    <input type="range" id="k_neutr" min="0.005" max="0.08" step="0.005" value="0.02">
+
+    <label class="ctl"><span id="lblKintake">Пополнение банки k_intake</span>
+      <span class="val" id="vKintake">0.05</span></label>
+    <input type="range" id="k_intake" min="0.01" max="0.12" step="0.005" value="0.05">
+
+    <label class="ctl"><span id="lblBmax">Ёмкость камеры B_max</span>
+      <span class="val" id="vBmax">30</span></label>
+    <input type="range" id="b_max" min="20" max="60" step="1" value="30">
+
+    <label class="ctl"><span id="lblEta">КПД среды η_env</span>
+      <span class="val" id="vEta">0.80</span></label>
+    <input type="range" id="eta_env" min="0.5" max="1" step="0.01" value="0.8">
+
+    <label class="ctl"><span id="lblCast">Сила каста, МЕ/с</span>
+      <span class="val" id="vCast">4.0</span></label>
+    <input type="range" id="cast_rate" min="0" max="8" step="0.5" value="4">
+
+    <button class="run" id="runBtn">Пересчитать</button>
+    <button class="ghost" id="resetBtn">Сбросить к эталону</button>
+    <p class="note" id="note">Эталонный набор — приложение B. Изменение ползунков не ломает законы,
+      но делает сверку с Python неприменимой.</p>
+  </section>
+
+  <section class="card">
+    <h2 id="chartTitle">Запас маны во времени</h2>
+    <canvas id="chart" width="760" height="360"></canvas>
+    <div class="note" id="chartNote"></div>
+  </section>
+</div>
+
+<div class="two">
+  <section class="card">
+    <h2 id="checksTitle">Проверки</h2>
+    <table id="checksTable">
+      <thead><tr><th id="thCheck">Проверка</th><th id="thValue">Значение</th><th id="thStatus">Статус</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note" id="checksNote"></p>
+  </section>
+
+  <section class="card">
+    <h2 id="refTitle">Сверка с Python</h2>
+    <table id="refTable">
+      <thead><tr><th id="thMetric">Величина</th><th id="thPython">Python</th><th id="thJs">HTML</th><th id="thDelta">Δ</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note" id="refNote"></p>
+  </section>
+</div>
+
+<div class="two">
+  <section class="card">
+    <h2 id="energyTitle">Энергия каста (2.8)</h2>
+    <div class="energy">
+      <div><span id="eSpell">Мана каста</span><b id="eSpellVal">20 МЕ</b></div>
+      <div><span id="eEff">Полезная работа</span><b id="eEffVal">72 кДж</b></div>
+      <div><span id="eHeat">Тепло</span><b id="eHeatVal">38 кДж</b></div>
+    </div>
+    <p class="note" id="energyNote">Расчёт по η_imp = 0.8, δ_F = 4.5 кДж/МЕ, q_F = 1.0 кДж/МЕ.
+      Остаток уходит в рассеянную ману.</p>
+  </section>
+
+  <section class="card">
+    <h2 id="modelTitle">Что проверяется</h2>
+    <ul class="muted" id="modelList" style="margin:0;padding-left:18px">
+      <li>Сохранение массы: сумма всех компартментов не меняется.</li>
+      <li>Неотрицательность: ни один запас не уходит ниже нуля.</li>
+      <li>Ёмкость банки: B_i не превышает B_i^max.</li>
+      <li>Затухание заклинания: мана в полёте стремится к нулю.</li>
+      <li>Стационарность: в покое dM_N/dt близко к нулю.</li>
+      <li>Сверка с эталонным прогоном Python.</li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------
+   Bilingual labels
+   ------------------------------------------------------------ */
+const L = {
+  ru: {
+    title:"Манатика v4 — интерактивная проверка модели",
+    subtitle:"Крутите параметры, меняйте сценарий и смотрите, как ведут себя запасы маны. Панель проверок считает дрейф массы, неотрицательность, ёмкость банки и сверяет результат с эталонным прогоном Python.",
+    controlsTitle:"Параметры", scenarioLabel:"Сценарий",
+    lblKneutr:"Скорость нейтрализации k_neutr", lblKintake:"Пополнение банки k_intake",
+    lblBmax:"Ёмкость камеры B_max", lblEta:"КПД среды η_env", lblCast:"Сила каста, МЕ/с",
+    runBtn:"Пересчитать", resetBtn:"Сбросить к эталону",
+    note:"Эталонный набор — приложение B. Изменение ползунков не ломает законы, но делает сверку с Python неприменимой.",
+    chartTitle:"Запас маны во времени",
+    checksTitle:"Проверки", thCheck:"Проверка", thValue:"Значение", thStatus:"Статус",
+    refTitle:"Сверка с Python", thMetric:"Величина", thPython:"Python", thJs:"HTML", thDelta:"Δ",
+    energyTitle:"Энергия каста (2.8)", eSpell:"Мана каста", eEff:"Полезная работа", eHeat:"Тепло",
+    energyNote:"Расчёт по η_imp = 0.8, δ_F = 4.5 кДж/МЕ, q_F = 1.0 кДж/МЕ. Остаток уходит в рассеянную ману.",
+    modelTitle:"Что проверяется",
+    scenarios:{normal:"A. Обычный маг", depleted:"B. Истощённый маг", mono:"C. Моноэлементный организм", undead:"D. Нежить"},
+    series:{M_N:"Нейтральная мана в крови", B_total:"Суммарная мана в банке", Spell:"Мана в заклинании", B_F:"Огонь в банке (B_F)", M_U:"Запас филактерия"},
+    checks:{mass:"Сохранение массы", nonneg:"Неотрицательность", capacity:"Ёмкость банки", decay:"Затухание заклинания", steady:"Стационарность (≤5% Pmax)", python:"Сверка с Python", linear:"Линейность резервуара"},
+    pass:"OK", fail:"ОШИБКА", warn:"ВНИМАНИЕ",
+    refNote:"Эталон — прогон experiments.py на стандартных параметрах. При изменённых ползунках сверка не имеет смысла.",
+    refNoteChanged:"Параметры изменены: сверка с Python отключена. Нажмите «Сбросить к эталону».",
+    massNote:"M_tot = кровь + банка + аура + заклинания + среда + глобальный резервуар.",
+    undeadNote:"Нежить — внешний резервуар: закон сохранения массы к ней не применяется.",
+    chartNote:"Серые полосы — окна каста. Ось X — секунды, ось Y — мана-единицы (МЕ).",
+    castLabel:"каст"
+  },
+  en: {
+    title:"Manatic Physics v4 — interactive model check",
+    subtitle:"Move the sliders, switch scenarios, and watch the mana reserves. The checks panel computes mass drift, non-negativity, bank capacity, and compares the result with the Python reference run.",
+    controlsTitle:"Parameters", scenarioLabel:"Scenario",
+    lblKneutr:"Neutralization rate k_neutr", lblKintake:"Bank intake k_intake",
+    lblBmax:"Chamber capacity B_max", lblEta:"Environmental efficiency η_env", lblCast:"Cast rate, MU/s",
+    runBtn:"Recalculate", resetBtn:"Reset to reference",
+    note:"The reference set is Appendix B. Changing sliders does not break the laws but makes the Python comparison inapplicable.",
+    chartTitle:"Mana reserve over time",
+    checksTitle:"Checks", thCheck:"Check", thValue:"Value", thStatus:"Status",
+    refTitle:"Comparison with Python", thMetric:"Quantity", thPython:"Python", thJs:"HTML", thDelta:"Δ",
+    energyTitle:"Cast energy (2.8)", eSpell:"Cast mana", eEff:"Useful work", eHeat:"Heat",
+    energyNote:"Computed at η_imp = 0.8, δ_F = 4.5 kJ/MU, q_F = 1.0 kJ/MU. The remainder goes to dissipated mana.",
+    modelTitle:"What is checked",
+    scenarios:{normal:"A. Normal mage", depleted:"B. Depleted mage", mono:"C. Mono-elemental organism", undead:"D. Undead"},
+    series:{M_N:"Neutral mana in blood", B_total:"Total bank mana", Spell:"Mana in spell", B_F:"Fire in bank (B_F)", M_U:"Phylactery reserve"},
+    checks:{mass:"Mass conservation", nonneg:"Non-negativity", capacity:"Bank capacity", decay:"Spell decay", steady:"Steady state (≤5% Pmax)", python:"Python comparison", linear:"Reservoir linearity"},
+    pass:"OK", fail:"FAIL", warn:"WARN",
+    refNote:"Reference: experiments.py run on default parameters. With changed sliders the comparison is meaningless.",
+    refNoteChanged:"Parameters changed: Python comparison disabled. Press “Reset to reference”.",
+    massNote:"M_tot = blood + bank + aura + spells + environment + global reservoir.",
+    undeadNote:"Undead is an external reservoir: mass conservation does not apply.",
+    chartNote:"Grey bands are cast windows. X axis: seconds; Y axis: mana units (MU).",
+    castLabel:"cast"
+  }
+};
+let lang = "ru";
+const t = () => L[lang];
+const unit = () => lang === "ru" ? "МЕ" : "MU";
+
+/* ------------------------------------------------------------
+   Model parameters and scenarios
+   ------------------------------------------------------------ */
+const BASE = {
+  M_N_max:100, B0:25, B_max:30,
+  k_neutr:0.02, k_intake:0.05, k_convert:0.05,
+  k_absorb:0.01, k_dissipate:0.02, k_ov:0.10,
+  M_N_thr:1, eta_env:0.8, Pmax:2.0, K_L:10,
+  L_eq:100, tau_env:100, k_dec:0.1, phi:1
+};
+
+const SCENARIOS = {
+  normal:   {tEnd:200, windows:[[20,25]], rate:4, element:0, mono:false},
+  depleted: {tEnd:600, windows:[],       rate:0, element:0, mono:false},
+  mono:     {tEnd:300, windows:[[10,15]], rate:2, element:0, mono:true},
+  undead:   {tEnd:120, windows:[],       rate:0, element:0, mono:false}
+};
+
+const REF = {
+  normal:{M_N:[100,81.5,105.8], B_total:[100,97.9,116.9], Spell:[0,0,15.7]},
+  depleted:{M_N:[5,5,105.7], B_F:[0,0,29.1]},
+  mono:{B_F:[50,41.7,47.7]},
+  undead:{M_U:[50,20.1,65.1]}
+};
+
+/* ------------------------------------------------------------
+   Model RHS (19 states: M_N, B[4], A_N, A[4], S[4], L[4], G)
+   ------------------------------------------------------------ */
+function castRate(time, sc){
+  for(const w of sc.windows){
+    if(time >= w[0] && time < w[1]) return sc.rate;
+  }
+  return 0;
+}
+
+function rhs(time, y, p, sc){
+  const M_N = Math.max(0, y[0]);
+  const B = [0,1,2,3].map(i=>Math.max(0, y[1+i]));
+  const A_N = Math.max(0, y[5]);
+  const A = [0,1,2,3].map(i=>Math.max(0, y[6+i]));
+  const S = [0,1,2,3].map(i=>Math.max(0, y[10+i]));
+  const L = [0,1,2,3].map(i=>Math.max(0, y[14+i]));
+
+  const A_total = A_N + (sc.mono ? A[sc.element] : A.reduce((a,b)=>a+b,0));
+  const Bmin = Math.min(...B);
+  const H = M_N >= p.M_N_thr ? 1 : 0;
+  let R_neutr = 0;
+  if(Bmin > 0) R_neutr = Math.min(p.k_neutr*Bmin*p.phi*H, p.Pmax);
+
+  const R_ov = p.k_ov*Math.max(0, M_N - p.M_N_max);
+  const R_conv = p.k_convert*A_N;
+  let R_abs = [0,1,2,3].map(i=> p.k_absorb*A_total*L[i]/(L[i]+p.K_L));
+  if(sc.mono) R_abs = R_abs.map((v,i)=> i===sc.element ? v : 0);
+  const R_intake = [0,1,2,3].map(i=> p.k_intake*A[i]*Math.max(0, 1 - B[i]/p.B_max));
+  const R_diss = A.map(a=> p.k_dissipate*a);
+
+  const R_s = castRate(time, sc);
+  const delta = [0,0,0,0]; delta[sc.element] = 1;
+  const R_waste = sc.mono ? 0 : (1/p.eta_env - 1)*R_s;
+
+  let dM_N, dB;
+  if(sc.mono){
+    dM_N = -R_ov;
+    dB = R_intake.map((v,i)=> v - (i===sc.element ? R_s : 0));
+  }else{
+    dM_N = R_neutr - R_s/p.eta_env - R_ov;
+    dB = R_intake.map(v=> v - R_neutr/4);
+  }
+
+  const dA_N = R_ov - R_conv;
+  const dA = [0,1,2,3].map(i=> R_conv*delta[i] + R_abs[i] - R_intake[i] - R_diss[i]);
+  const dS = [0,1,2,3].map(i=> R_s*delta[i] - p.k_dec*S[i]);
+  const dL = [0,1,2,3].map(i=> R_diss[i] + p.k_dec*S[i] + R_waste*delta[i] - R_abs[i] + (p.L_eq - L[i])/p.tau_env);
+  const dG = -[0,1,2,3].reduce((acc,i)=> acc + (p.L_eq - L[i])/p.tau_env, 0);
+
+  return [dM_N, ...dB, dA_N, ...dA, ...dS, ...dL, dG];
+}
+
+function initialState(sc, p){
+  if(sc === "normal"){
+    return [100, 25,25,25,25, 0, 10,10,10,10, 0,0,0,0, 100,100,100,100, 0];
+  }
+  if(sc === "depleted"){
+    return [5, 0,25,25,25, 0, 20,0,0,0, 0,0,0,0, 100,100,100,100, 0];
+  }
+  if(sc === "mono"){
+    return [0, 50,0,0,0, 0, 15,0,0,0, 0,0,0,0, 100,100,100,100, 0];
+  }
+  return [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+}
+
+/* ------------------------------------------------------------
+   RK4 integrator
+   ------------------------------------------------------------ */
+function rk4Step(y, time, dt, p, sc){
+  const k1 = rhs(time, y, p, sc);
+  const y2 = y.map((v,i)=> v + 0.5*dt*k1[i]);
+  const k2 = rhs(time+0.5*dt, y2, p, sc);
+  const y3 = y.map((v,i)=> v + 0.5*dt*k2[i]);
+  const k3 = rhs(time+0.5*dt, y3, p, sc);
+  const y4 = y.map((v,i)=> v + dt*k3[i]);
+  const k4 = rhs(time+dt, y4, p, sc);
+  return y.map((v,i)=> v + dt/6*(k1[i] + 2*k2[i] + 2*k3[i] + k4[i]));
+}
+
+/* ------------------------------------------------------------
+   Simulation
+   ------------------------------------------------------------ */
+function simulate(scenario, overrides){
+  const sc = SCENARIOS[scenario];
+  const p = Object.assign({}, BASE, overrides);
+  if(scenario === "mono"){ p.M_N_max = 0; p.k_neutr = 0; p.B_max = overrides.B_max || 60; }
+  if(scenario === "depleted"){ p.B_max = overrides.B_max || 30; }
+
+  if(scenario === "undead"){
+    const dt = 0.1, tEnd = sc.tEnd;
+    const n = Math.ceil(tEnd/dt);
+    const time = [], M = [];
+    let m = 50, min = m, max = m;
+    let linearErr = 0;
+    for(let i=0;i<=n;i++){
+      const tt = i*dt;
+      time.push(tt); M.push(m);
+      min = Math.min(min,m); max = Math.max(max,m);
+      const consume = tt < 30 ? 1 : 0;
+      const supply = tt >= 30 ? 0.5 : 0;
+      const mPrev = m;
+      m = Math.max(0, m + (supply - consume)*dt);
+      if(i>1 && Math.abs(tt-30) > 0.3)
+        linearErr = Math.max(linearErr, Math.abs(M[i] - 2*M[i-1] + M[i-2]));
+    }
+    return {
+      time, series:{M_U:M}, minState:min, massDrift:null, linearErr,
+      checks:{linear:linearErr < 1e-9, nonneg:min >= -1e-9},
+      refKey:"undead"
+    };
+  }
+
+  const dt = 0.05, tEnd = sc.tEnd, n = Math.ceil(tEnd/dt);
+  let y = initialState(scenario, p);
+  const M0 = y.reduce((a,b)=>a+b,0);
+  let massDrift = 0, minState = Infinity, maxBratio = 0;
+  const time=[], M_N=[], B_total=[], Spell=[], B_F=[], Aura=[];
+  let state = y;
+  for(let i=0;i<=n;i++){
+    const tt = i*dt;
+    if(i % 4 === 0 || i === n){
+      time.push(tt);
+      M_N.push(Math.max(0,state[0]));
+      B_total.push([0,1,2,3].reduce((a,k)=>a+Math.max(0,state[1+k]),0));
+      Spell.push([0,1,2,3].reduce((a,k)=>a+Math.max(0,state[10+k]),0));
+      B_F.push(Math.max(0,state[1]));
+      Aura.push(Math.max(0,state[5]) + [0,1,2,3].reduce((a,k)=>a+Math.max(0,state[6+k]),0));
+    }
+    for(let k=0;k<18;k++) minState = Math.min(minState, state[k]);
+    for(let k=0;k<4;k++) maxBratio = Math.max(maxBratio, Math.max(0,state[1+k])/p.B_max);
+    const mt = state.reduce((a,b)=>a+b,0);
+    massDrift = Math.max(massDrift, Math.abs(mt - M0));
+    if(i === n) break;
+    state = rk4Step(state, tt, dt, p, sc);
+  }
+
+  const final = state;
+  const dFinal = rhs(tEnd, final, p, sc);
+  const steady = Math.abs(dFinal[0]);
+  // Relative residual: how large is dM_N/dt compared with the maximum
+  // neutralization rate? An absolute threshold is too strict when the
+  // user pushes k_neutr / B_max to extremes and the system is still settling.
+  const steadyRel = steady / Math.max(1e-9, p.Pmax);
+  const spellFinal = [0,1,2,3].reduce((a,k)=>a+Math.max(0,final[10+k]),0);
+
+  const series = {M_N, B_total, Spell, B_F, Aura};
+  const checks = {
+    mass: massDrift / M0 < 1e-8,
+    nonneg: minState >= -1e-7,
+    capacity: maxBratio <= 1 + 1e-6,
+    decay: spellFinal < 0.01,
+    steady: steadyRel < 0.05
+  };
+
+  return {time, series, minState, massDrift, checks, maxBratio,
+          spellFinal, steady, steadyRel, refKey:scenario, p};
+}
+
+/* ------------------------------------------------------------
+   Chart
+   ------------------------------------------------------------ */
+const COLORS = ["#0f3460","#e94560","#533483","#2a9d8f"];
+
+function drawChart(canvas, sim, scenario){
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const m = {l:58,r:18,t:36,b:42};
+  const xmin = 0, xmax = sim.time[sim.time.length-1];
+  const seriesNames = scenario === "normal" ? ["M_N","B_total","Spell"]
+                     : scenario === "depleted" ? ["M_N","B_F"]
+                     : scenario === "mono" ? ["B_F"]
+                     : ["M_U"];
+  let ymax = 0;
+  for(const k of seriesNames) for(const v of sim.series[k]) ymax = Math.max(ymax,v);
+  ymax = ymax*1.15 || 1;
+
+  const X = x => m.l + (x-xmin)/(xmax-xmin)*(W-m.l-m.r);
+  const Y = y => H-m.b - (y/ymax)*(H-m.t-m.b);
+
+  // grid
+  ctx.strokeStyle = "#e6e9ee"; ctx.lineWidth = 1;
+  ctx.font = "11px Segoe UI, Arial"; ctx.fillStyle = "#6b7280";
+  for(let i=0;i<=5;i++){
+    const yy = H-m.b - i/5*(H-m.t-m.b);
+    ctx.beginPath(); ctx.moveTo(m.l,yy); ctx.lineTo(W-m.r,yy); ctx.stroke();
+    ctx.fillText((ymax*i/5).toFixed(0), 8, yy+4);
+  }
+  for(let i=0;i<=5;i++){
+    const xx = m.l + i/5*(W-m.l-m.r);
+    ctx.beginPath(); ctx.moveTo(xx,m.t); ctx.lineTo(xx,H-m.b); ctx.stroke();
+    ctx.fillText((xmax*i/5).toFixed(0), xx-8, H-m.b+16);
+  }
+  // axes
+  ctx.strokeStyle = "#9aa4b2"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(m.l,m.t); ctx.lineTo(m.l,H-m.b); ctx.lineTo(W-m.r,H-m.b); ctx.stroke();
+
+  // cast bands
+  const sc = SCENARIOS[scenario];
+  ctx.fillStyle = "rgba(15,52,96,.08)";
+  for(const w of sc.windows){
+    const x0 = X(w[0]), x1 = X(w[1]);
+    ctx.fillRect(x0, m.t, x1-x0, H-m.t-m.b);
+    ctx.fillStyle = "#6b7280"; ctx.font = "10px Segoe UI, Arial";
+    ctx.fillText(t().castLabel, x0+2, H-m.b-6);
+    ctx.fillStyle = "rgba(15,52,96,.08)";
+  }
+
+  // lines
+  seriesNames.forEach((k,idx)=>{
+    const data = sim.series[k];
+    ctx.strokeStyle = COLORS[idx % COLORS.length];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for(let i=0;i<data.length;i++){
+      const xx = X(sim.time[i]), yy = Y(data[i]);
+      if(i===0) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy);
+    }
+    ctx.stroke();
+  });
+
+  // legend (top-left, on a translucent panel)
+  ctx.font = "11px Segoe UI, Arial";
+  let lx = m.l + 14, ly = m.t + 8;
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.fillRect(lx-8, ly-12, 230, seriesNames.length*16+10);
+  seriesNames.forEach((k,idx)=>{
+    const name = t().series[k] || k;
+    ctx.fillStyle = COLORS[idx % COLORS.length];
+    ctx.fillRect(lx, ly-8, 10, 10);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.fillText(name, lx+15, ly+1);
+    ly += 16;
+  });
+}
+
+/* ------------------------------------------------------------
+   Rendering checks / reference
+   ------------------------------------------------------------ */
+function fmt(x, digits=2){
+  if(x === null || x === undefined) return "—";
+  if(Math.abs(x) < 1e-6 && x !== 0) return x.toExponential(1);
+  return Number(x).toFixed(digits);
+}
+function badge(ok, warn=false){
+  const cls = ok ? "pass" : (warn ? "warn" : "fail");
+  const txt = ok ? t().pass : (warn ? t().warn : t().fail);
+  return `<span class="badge ${cls}">${txt}</span>`;
+}
+
+function renderChecks(sim, scenario, changed){
+  const tb = document.querySelector("#checksTable tbody");
+  const rows = [];
+  if(scenario === "undead"){
+    rows.push([t().checks.linear, "max |Δ²M| = " + fmt(sim.linearErr, 6), sim.checks.linear]);
+    rows.push([t().checks.nonneg, fmt(sim.minState,2) + " " + unit(), sim.checks.nonneg]);
+  }else{
+    rows.push([t().checks.mass, sim.massDrift.toExponential(2) + " " + unit(), sim.checks.mass]);
+    rows.push([t().checks.nonneg, fmt(sim.minState,3) + " " + unit(), sim.checks.nonneg]);
+    rows.push([t().checks.capacity, "max B/B_max = " + fmt(sim.maxBratio,3), sim.checks.capacity]);
+    rows.push([t().checks.decay, fmt(sim.spellFinal,3) + " " + unit(), sim.checks.decay]);
+    rows.push([t().checks.steady, "dM_N/dt = " + fmt(sim.steady,4) +
+      " (" + fmt(sim.steadyRel*100,1) + "% Pmax)", sim.checks.steady]);
+  }
+  tb.innerHTML = rows.map(([name,val,ok])=>
+    `<tr><td>${name}</td><td class="num">${val}</td><td>${badge(ok)}</td></tr>`).join("");
+  document.getElementById("checksNote").textContent =
+    scenario === "undead" ? t().undeadNote : t().massNote;
+}
+
+function renderRef(sim, scenario, changed){
+  const tb = document.querySelector("#refTable tbody");
+  const ref = REF[scenario];
+  if(!ref){ tb.innerHTML = ""; return; }
+  if(changed){
+    tb.innerHTML = `<tr><td colspan="4" class="muted">—</td></tr>`;
+    document.getElementById("refNote").textContent = t().refNoteChanged;
+    return;
+  }
+  const keys = Object.keys(ref);
+  const rows = [];
+  let maxDelta = 0;
+  for(const k of keys){
+    const [r0,rmin,rmax] = ref[k];
+    let v0, vmin, vmax;
+    if(scenario === "undead"){
+      v0 = sim.series.M_U[0]; vmin = Math.min(...sim.series.M_U); vmax = Math.max(...sim.series.M_U);
+    }else{
+      const arr = sim.series[k];
+      v0 = arr[0]; vmin = Math.min(...arr); vmax = Math.max(...arr);
+    }
+    const d = Math.max(Math.abs(v0-r0), Math.abs(vmin-rmin), Math.abs(vmax-rmax));
+    maxDelta = Math.max(maxDelta, d);
+    rows.push(`<tr><td>${t().series[k] || k}</td>
+      <td class="num">${fmt(r0,1)} / ${fmt(rmin,1)} / ${fmt(rmax,1)}</td>
+      <td class="num">${fmt(v0,1)} / ${fmt(vmin,1)} / ${fmt(vmax,1)}</td>
+      <td class="num">${fmt(d,1)}</td></tr>`);
+  }
+  tb.innerHTML = rows.join("");
+  const ok = maxDelta < 1.0;
+  document.getElementById("refNote").innerHTML =
+    t().refNote + " " + badge(ok, !ok) + " max Δ = " + fmt(maxDelta,2) + " " + unit();
+}
+
+/* ------------------------------------------------------------
+   UI
+   ------------------------------------------------------------ */
+const els = {
+  scenario: document.getElementById("scenario"),
+  k_neutr: document.getElementById("k_neutr"),
+  k_intake: document.getElementById("k_intake"),
+  b_max: document.getElementById("b_max"),
+  eta_env: document.getElementById("eta_env"),
+  cast_rate: document.getElementById("cast_rate")
+};
+
+function readOverrides(){
+  return {
+    k_neutr: parseFloat(els.k_neutr.value),
+    k_intake: parseFloat(els.k_intake.value),
+    B_max: parseFloat(els.b_max.value),
+    eta_env: parseFloat(els.eta_env.value)
+  };
+}
+function isDefault(){
+  const o = readOverrides();
+  const mono = els.scenario.value === "mono";
+  return Math.abs(o.k_neutr-BASE.k_neutr)<1e-9 &&
+         Math.abs(o.k_intake-BASE.k_intake)<1e-9 &&
+         Math.abs(o.B_max-(mono?60:BASE.B_max))<1e-9 &&
+         Math.abs(o.eta_env-BASE.eta_env)<1e-9 &&
+         Math.abs(parseFloat(els.cast_rate.value)-(mono?2:4))<1e-9;
+}
+
+function updateLabels(){
+  document.getElementById("title").textContent = t().title;
+  document.getElementById("subtitle").textContent = t().subtitle;
+  document.getElementById("controlsTitle").textContent = t().controlsTitle;
+  document.getElementById("scenarioLabel").textContent = t().scenarioLabel;
+  document.getElementById("lblKneutr").textContent = t().lblKneutr;
+  document.getElementById("lblKintake").textContent = t().lblKintake;
+  document.getElementById("lblBmax").textContent = t().lblBmax;
+  document.getElementById("lblEta").textContent = t().lblEta;
+  document.getElementById("lblCast").textContent = t().lblCast;
+  document.getElementById("runBtn").textContent = t().runBtn;
+  document.getElementById("resetBtn").textContent = t().resetBtn;
+  document.getElementById("note").textContent = t().note;
+  document.getElementById("chartTitle").textContent = t().chartTitle;
+  document.getElementById("checksTitle").textContent = t().checksTitle;
+  document.getElementById("thCheck").textContent = t().thCheck;
+  document.getElementById("thValue").textContent = t().thValue;
+  document.getElementById("thStatus").textContent = t().thStatus;
+  document.getElementById("refTitle").textContent = t().refTitle;
+  document.getElementById("thMetric").textContent = t().thMetric;
+  document.getElementById("thPython").textContent = t().thPython;
+  document.getElementById("thJs").textContent = t().thJs;
+  document.getElementById("thDelta").textContent = t().thDelta;
+  document.getElementById("energyTitle").textContent = t().energyTitle;
+  document.getElementById("eSpell").textContent = t().eSpell;
+  document.getElementById("eEff").textContent = t().eEff;
+  document.getElementById("eHeat").textContent = t().eHeat;
+  document.getElementById("eSpellVal").textContent = lang === "ru" ? "20 МЕ" : "20 MU";
+  document.getElementById("eEffVal").textContent = lang === "ru" ? "72 кДж" : "72 kJ";
+  document.getElementById("eHeatVal").textContent = lang === "ru" ? "38 кДж" : "38 kJ";
+  document.getElementById("energyNote").textContent = t().energyNote;
+  document.getElementById("modelTitle").textContent = t().modelTitle;
+  document.getElementById("chartNote").textContent = t().chartNote;
+  const sel = els.scenario;
+  for(const opt of sel.options){
+    opt.textContent = t().scenarios[opt.value];
+  }
+  document.getElementById("langBtn").textContent = lang === "ru" ? "EN" : "RU";
+  document.documentElement.lang = lang;
+}
+
+function run(){
+  const scenario = els.scenario.value;
+  const changed = !isDefault();
+  // cast rate override only applies to scenarios with a cast
+  const overrides = readOverrides();
+  if(SCENARIOS[scenario].windows.length){
+    SCENARIOS[scenario].rate = parseFloat(els.cast_rate.value);
+  }
+  const sim = simulate(scenario, overrides);
+  drawChart(document.getElementById("chart"), sim, scenario);
+  renderChecks(sim, scenario, changed);
+  renderRef(sim, scenario, changed);
+}
+
+/* sliders live values */
+function wire(){
+  const pairs = [
+    ["k_neutr","vKneutr",v=>Number(v).toFixed(3)],
+    ["k_intake","vKintake",v=>Number(v).toFixed(3)],
+    ["b_max","vBmax",v=>Number(v).toFixed(0)],
+    ["eta_env","vEta",v=>Number(v).toFixed(2)],
+    ["cast_rate","vCast",v=>Number(v).toFixed(1)]
+  ];
+  for(const [id,out,fmtv] of pairs){
+    const el = document.getElementById(id), outEl = document.getElementById(out);
+    const upd = ()=>{ outEl.textContent = fmtv(el.value); };
+    el.addEventListener("input", upd); upd();
+  }
+  document.getElementById("runBtn").addEventListener("click", run);
+  document.getElementById("resetBtn").addEventListener("click", ()=>{
+    els.k_neutr.value = BASE.k_neutr;
+    els.k_intake.value = BASE.k_intake;
+    els.b_max.value = BASE.B_max;
+    els.eta_env.value = BASE.eta_env;
+    els.cast_rate.value = 4;
+    els.scenario.value = "normal";
+    document.querySelectorAll("input[type=range]").forEach(e=>e.dispatchEvent(new Event("input")));
+    run();
+  });
+  els.scenario.addEventListener("change", ()=>{
+    const s = els.scenario.value;
+    els.b_max.value = (s === "mono") ? 60 : BASE.B_max;
+    els.cast_rate.value = (s === "mono") ? 2 : 4;
+    document.querySelectorAll("input[type=range]").forEach(e=>e.dispatchEvent(new Event("input")));
+    run();
+  });
+  document.getElementById("langBtn").addEventListener("click", ()=>{
+    lang = lang === "ru" ? "en" : "ru";
+    updateLabels(); run();
+  });
+}
+
+updateLabels();
+wire();
+run();
+</script>
+</body>
+</html>
